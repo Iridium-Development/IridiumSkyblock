@@ -36,7 +36,11 @@ public class TableManager<Key, Value extends DatabaseObject, ID> {
         this.dao = DaoManager.createDao(connectionSource, clazz);
         this.dao.setAutoCommit(getDatabaseConnection(), false);
 
-        TableUtils.createTableIfNotExists(connectionSource, clazz);
+        // createTableIfNotExists also issues CREATE INDEX without IF NOT EXISTS on MySQL,
+        // which fails with "Duplicate key name" once the table exists (#1151).
+        if (!dao.isTableExists()) {
+            TableUtils.createTable(connectionSource, clazz);
+        }
         dao.queryForAll().forEach(this::addEntry);
         getEntries().forEach(value -> value.setChanged(false));
     }

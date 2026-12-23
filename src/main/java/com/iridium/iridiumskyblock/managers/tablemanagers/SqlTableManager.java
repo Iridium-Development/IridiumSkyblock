@@ -22,7 +22,11 @@ public class SqlTableManager<Value, ID> {
 
     public SqlTableManager(ConnectionSource connectionSource, Class<Value> clazz) throws SQLException {
         this.dao = DaoManager.createDao(connectionSource, clazz);
-        TableUtils.createTableIfNotExists(connectionSource, clazz);
+        // createTableIfNotExists also issues CREATE INDEX without IF NOT EXISTS on MySQL,
+        // which fails with "Duplicate key name" once the table exists (#1151).
+        if (!dao.isTableExists()) {
+            TableUtils.createTable(connectionSource, clazz);
+        }
     }
 
     public void save(Value value) {
