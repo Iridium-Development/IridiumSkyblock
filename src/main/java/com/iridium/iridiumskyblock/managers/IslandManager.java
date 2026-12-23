@@ -21,6 +21,7 @@ import com.iridium.iridiumteams.LogType;
 import com.iridium.iridiumteams.Rank;
 import com.iridium.iridiumteams.Setting;
 import com.iridium.iridiumteams.database.*;
+import com.iridium.iridiumteams.managers.SupportManager;
 import com.iridium.iridiumteams.managers.TeamManager;
 import com.iridium.iridiumteams.missions.Mission;
 import com.iridium.iridiumteams.missions.MissionData;
@@ -379,9 +380,33 @@ public class IslandManager extends TeamManager<Island, User> {
         if (world == null) {
             completableFuture.complete(null);
         } else {
-            Bukkit.getScheduler().runTask(IridiumSkyblock.getInstance(), () -> deleteIslandBlocks(island, world, world.getMaxHeight(), completableFuture, 0));
+            Bukkit.getScheduler().runTask(IridiumSkyblock.getInstance(), () -> {
+                deleteStacks(island, world);
+                deleteIslandBlocks(island, world, world.getMaxHeight(), completableFuture, 0);
+            });
         }
         return completableFuture;
+    }
+
+    private void deleteStacks(Island island, World world) {
+        SupportManager<Island, User> supportManager = IridiumSkyblock.getInstance().getSupportManager();
+        if (supportManager.getStackerSupport().isEmpty() && supportManager.getSpawnerSupport().isEmpty()) return;
+
+        Location pos1 = island.getMaximumPosition1(world);
+        Location pos2 = island.getMaximumPosition2(world);
+
+        // Stacker plugins only know about stacks in loaded chunks
+        loadChunks(world, pos1, pos2);
+        supportManager.getStackerSupport().forEach(stackerSupport -> stackerSupport.deleteStackedBlocks(pos1, pos2));
+        supportManager.getSpawnerSupport().forEach(spawnerSupport -> spawnerSupport.deleteStackedSpawners(pos1, pos2));
+    }
+
+    private void loadChunks(World world, Location pos1, Location pos2) {
+        for (int x = pos1.getBlockX() >> 4; x <= pos2.getBlockX() >> 4; x++) {
+            for (int z = pos1.getBlockZ() >> 4; z <= pos2.getBlockZ() >> 4; z++) {
+                world.getChunkAt(x, z);
+            }
+        }
     }
 
     private void deleteIslandBlocks(Island island, World world, int y, CompletableFuture<Void> completableFuture, int delay) {
@@ -468,9 +493,9 @@ public class IslandManager extends TeamManager<Island, User> {
         if (islandDeleteEvent.isCancelled()) return false;
 
         if (IridiumSkyblock.getInstance().getConfiguration().removeIslandBlocksOnDelete) {
-            deleteIslandBlocks(island);
+            CompletableFuture<Void> blocksDeleted = deleteIslandBlocks(island);
             if (IridiumSkyblock.getInstance().getConfiguration().generatorType.isTerrainGenerator())
-                regenerateTerrain(island).join();
+                blocksDeleted.thenCompose(unused -> regenerateTerrain(island));
         }
 
         IridiumSkyblock.getInstance().getDatabaseManager().getIslandTableManager().delete(island);

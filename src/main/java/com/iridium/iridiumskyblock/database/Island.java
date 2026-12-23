@@ -139,7 +139,7 @@ public class Island extends Team {
         return IridiumSkyblock.getInstance().getEnhancements().sizeEnhancement.levels.values().stream()
                 .max(Comparator.comparing(sizeUpgrade -> sizeUpgrade.size))
                 .map(sizeEnhancementData -> sizeEnhancementData.size)
-                .orElse(getSize());
+                .orElseGet(this::getSize);
     }
 
     public boolean isInIsland(Location location) {
