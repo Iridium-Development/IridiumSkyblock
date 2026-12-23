@@ -846,9 +846,7 @@ public class IslandManager extends TeamManager<Island, User> {
         if (teamMission.isPresent()) {
             return teamMission.get();
         } else {
-            //TODO need to consider reworking this, it could generate some lag
-            IridiumSkyblock.getInstance().getDatabaseManager().getTeamMissionTableManager().save(newTeamMission);
-            IridiumSkyblock.getInstance().getDatabaseManager().getTeamMissionTableManager().addEntry(newTeamMission);
+            IridiumSkyblock.getInstance().getDatabaseManager().getTeamMissionTableManager().create(newTeamMission);
             return newTeamMission;
         }
     }

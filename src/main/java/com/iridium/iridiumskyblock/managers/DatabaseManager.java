@@ -19,6 +19,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 @Getter
@@ -39,7 +40,7 @@ public class DatabaseManager {
     private ForeignIslandTableManager<String, TeamBlock> teamBlockTableManager;
     private ForeignIslandTableManager<String, TeamSpawners> teamSpawnerTableManager;
     private ForeignIslandTableManager<String, TeamWarp> teamWarpTableManager;
-    private ForeignIslandTableManager<String, TeamMission> teamMissionTableManager;
+    private TeamMissionTableManager teamMissionTableManager;
     private ForeignIslandTableManager<String, TeamReward> teamRewardsTableManager;
     private ForeignIslandTableManager<String, TeamSetting> teamSettingsTableManager;
     private SqlTableManager<TeamLog, Integer> teamLogsTableManager;
@@ -72,6 +73,7 @@ public class DatabaseManager {
         this.islandTableManager = new IslandTableManager(connectionSource);
         this.lostItemsTableManager = new LostItemsTableManager(connectionSource, LostItems.class);
         this.teamMissionDataTableManager = new TableManager<>(teamMissionData -> getDatabaseKey(teamMissionData.getMissionID(), teamMissionData.getMissionIndex()), connectionSource, TeamMissionData.class);
+        deleteOrphanedMissionData();
         this.invitesTableManager = new ForeignIslandTableManager<>(teamInvite -> getDatabaseKey(teamInvite.getTeamID(), teamInvite.getUser()), connectionSource, TeamInvite.class);
         this.trustTableManager = new ForeignIslandTableManager<>(teamTrust -> getDatabaseKey(teamTrust.getTeamID(), teamTrust.getUser()), connectionSource, TeamTrust.class);
         this.permissionsTableManager = new ForeignIslandTableManager<>(teamPermission -> getDatabaseKey(teamPermission.getTeamID(), teamPermission.getPermission(), teamPermission.getRank()), connectionSource, TeamPermission.class);
@@ -80,10 +82,16 @@ public class DatabaseManager {
         this.teamBlockTableManager = new ForeignIslandTableManager<>(teamBlock -> getDatabaseKey(teamBlock.getTeamID(), teamBlock.getXMaterial().name()), connectionSource, TeamBlock.class);
         this.teamSpawnerTableManager = new ForeignIslandTableManager<>(teamSpawner -> getDatabaseKey(teamSpawner.getTeamID(), teamSpawner.getEntityType().name()), connectionSource, TeamSpawners.class);
         this.teamWarpTableManager = new ForeignIslandTableManager<>(teamWarp -> getDatabaseKey(teamWarp.getTeamID(), teamWarp.getName()), connectionSource, TeamWarp.class);
-        this.teamMissionTableManager = new ForeignIslandTableManager<>(teamMission -> getDatabaseKey(teamMission.getTeamID(), teamMission.getMissionName()), connectionSource, TeamMission.class);
+        this.teamMissionTableManager = new TeamMissionTableManager(teamMission -> getDatabaseKey(teamMission.getTeamID(), teamMission.getMissionName()), connectionSource);
         this.teamRewardsTableManager = new ForeignIslandTableManager<>(teamRewards -> getDatabaseKey(teamRewards.getId()), connectionSource, TeamReward.class);
         this.teamSettingsTableManager = new ForeignIslandTableManager<>(teamSetting -> getDatabaseKey(teamSetting.getTeamID(), teamSetting.getSetting()), connectionSource, TeamSetting.class);
         this.teamLogsTableManager = new SqlTableManager<>(connectionSource, TeamLog.class);
+    }
+
+    private void deleteOrphanedMissionData() {
+        List<TeamMissionData> orphanedMissionData = teamMissionDataTableManager.getEntries(teamMissionData -> teamMissionData.getMissionID() == 0);
+        if (orphanedMissionData.isEmpty()) return;
+        teamMissionDataTableManager.delete(orphanedMissionData).join();
     }
 
     private String getDatabaseKey(Object... params) {
