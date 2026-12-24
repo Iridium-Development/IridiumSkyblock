@@ -20,6 +20,7 @@ import com.iridium.iridiumteams.managers.SupportManager;
 import com.iridium.iridiumteams.teleport.TeleportManager;
 import lombok.Getter;
 import net.milkbowl.vault.economy.Economy;
+import com.iridium.iridiumskyblock.worlds.SlimeWorlds;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.generator.ChunkGenerator;
@@ -129,11 +130,19 @@ public class IridiumSkyblock extends IridiumTeams<Island, User> {
     public void onEnable() {
         instance = this;
 
+        boolean useSlimeWorlds = configuration.useSlimeWorlds;
+        if (useSlimeWorlds && !canUseSlimeWorlds()) {
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+
         this.teamManager = new IslandManager();
 
-        this.teamManager.createWorld(World.Environment.NORMAL, configuration.worldName);
-        this.teamManager.createWorld(World.Environment.NETHER, configuration.worldName + "_nether");
-        this.teamManager.createWorld(World.Environment.THE_END, configuration.worldName + "_the_end");
+        if (!useSlimeWorlds) {
+            this.teamManager.createWorld(World.Environment.NORMAL, configuration.worldName);
+            this.teamManager.createWorld(World.Environment.NETHER, configuration.worldName + "_nether");
+            this.teamManager.createWorld(World.Environment.THE_END, configuration.worldName + "_the_end");
+        }
 
         this.schematicManager = new SchematicManager();
         this.userManager = new UserManager();
@@ -149,6 +158,7 @@ public class IridiumSkyblock extends IridiumTeams<Island, User> {
 
         try {
             databaseManager.init();
+            if (useSlimeWorlds) teamManager.setSlimeWorlds(new SlimeWorlds(this));
         } catch (SQLException exception) {
             // We don't want the plugin to start if the connection fails
             exception.printStackTrace();
@@ -166,6 +176,27 @@ public class IridiumSkyblock extends IridiumTeams<Island, User> {
         this.teamsPlaceholderBuilder = new IslandPlaceholderBuilder();
         this.userPlaceholderBuilder = new UserPlaceholderBuilder();
         this.teamChatPlaceholderBuilder = new TeamChatPlaceholderBuilder();
+    }
+
+    @Override
+    public void onDisable() {
+        if (databaseManager == null) return;
+        if (teamManager.usesSlimeWorlds()) teamManager.getSlimeWorlds().shutdown();
+        super.onDisable();
+    }
+
+    private boolean canUseSlimeWorlds() {
+        try {
+            Class.forName("com.infernalsuite.asp.api.AdvancedSlimePaperAPI");
+        } catch (ClassNotFoundException exception) {
+            getLogger().severe("useSlimeWorlds is enabled in configuration.yml, but this server is not running Advanced Slime Paper. Install it or disable useSlimeWorlds.");
+            return false;
+        }
+        if (configuration.generatorType != GeneratorType.VOID) {
+            getLogger().severe("useSlimeWorlds is enabled in configuration.yml, which only works with generatorType VOID, not " + configuration.generatorType + ".");
+            return false;
+        }
+        return true;
     }
 
     private Economy setupEconomy() {

@@ -3,10 +3,12 @@ package com.iridium.iridiumskyblock.managers;
 import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.configs.SQL;
 import com.iridium.iridiumskyblock.database.Island;
+import com.iridium.iridiumskyblock.database.IslandWorld;
 import com.iridium.iridiumskyblock.database.LostItems;
 import com.iridium.iridiumskyblock.managers.tablemanagers.*;
 import com.iridium.iridiumteams.database.*;
 import com.iridium.iridiumteams.database.types.*;
+import com.j256.ormlite.dao.Dao;
 import com.j256.ormlite.field.DataPersisterManager;
 import com.j256.ormlite.jdbc.JdbcConnectionSource;
 import com.j256.ormlite.jdbc.db.DatabaseTypeUtils;
@@ -86,6 +88,10 @@ public class DatabaseManager {
         this.teamRewardsTableManager = new ForeignIslandTableManager<>(teamRewards -> getDatabaseKey(teamRewards.getId()), connectionSource, TeamReward.class);
         this.teamSettingsTableManager = new ForeignIslandTableManager<>(teamSetting -> getDatabaseKey(teamSetting.getTeamID(), teamSetting.getSetting()), connectionSource, TeamSetting.class);
         this.teamLogsTableManager = new SqlTableManager<>(connectionSource, TeamLog.class);
+    }
+
+    public Dao<IslandWorld, String> createIslandWorldsDao() throws SQLException {
+        return new SqlTableManager<IslandWorld, String>(connectionSource, IslandWorld.class).getDao();
     }
 
     private void deleteOrphanedMissionData() {

@@ -23,6 +23,7 @@ import com.iridium.iridiumskyblock.progress.Progress;
 import com.iridium.iridiumskyblock.progress.ProgressActionBar;
 import com.iridium.iridiumskyblock.utils.LocationUtils;
 import com.iridium.iridiumskyblock.utils.PlayerUtils;
+import com.iridium.iridiumskyblock.worlds.SlimeWorlds;
 import com.iridium.iridiumteams.LogType;
 import com.iridium.iridiumteams.Rank;
 import com.iridium.iridiumteams.Setting;
@@ -38,6 +39,7 @@ import de.tr7zw.changeme.nbtapi.NBT;
 import de.tr7zw.changeme.nbtapi.NBTCompound;
 import de.tr7zw.changeme.nbtapi.NBTFile;
 import io.papermc.lib.PaperLib;
+import org.apache.commons.lang.math.NumberUtils;
 import org.bukkit.*;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.CreatureSpawner;
@@ -57,6 +59,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -65,6 +68,7 @@ import static com.iridium.iridiumskyblock.utils.LocationUtils.getMinHeight;
 public class IslandManager extends TeamManager<Island, User> {
 
     private final AreaEditQueue areaEditQueue = new AreaEditQueue();
+    private @Nullable SlimeWorlds slimeWorlds;
 
     public IslandManager() {
         super(IridiumSkyblock.getInstance());
@@ -152,10 +156,15 @@ public class IslandManager extends TeamManager<Island, User> {
 
     public void setIslandBiome(@NotNull Island island, @NotNull XBiome biome) {
         World.Environment dimension = biome.getEnvironment().get();
-        World world = getWorld(dimension);
+        loadWorld(island, dimension).thenAccept(world -> {
+            if (world != null) setIslandBiome(island, biome, world);
+        }).exceptionally(throwable -> {
+            throwable.printStackTrace();
+            return null;
+        });
+    }
 
-        if (world == null) return;
-
+    private void setIslandBiome(Island island, XBiome biome, World world) {
         getIslandChunks(island).thenAccept(chunks -> {
             Location pos1 = island.getPosition1(world);
             Location pos2 = island.getPosition2(world);
@@ -182,6 +191,9 @@ public class IslandManager extends TeamManager<Island, User> {
 
     @Override
     public Optional<Island> getTeamViaLocation(Location location) {
+        if (usesSlimeWorlds()) {
+            return getTeamViaID(getIslandId(NamedWorldLocation.getWorldName(location))).filter(island -> island.isInIsland(location));
+        }
         if (!isInSkyblockWorld(location.getWorld())) return Optional.empty();
         return IridiumSkyblock.getInstance().getDatabaseManager().getIslandTableManager().getEntries().stream().filter(island ->
                 island.isInIsland(location)
@@ -318,15 +330,20 @@ public class IslandManager extends TeamManager<Island, User> {
             Messages messages = IridiumSkyblock.getInstance().getMessages();
             setHome(island, schematicConfig);
             teleportPlayersToSpawn(island).join();
-            clearEntities(island);
             ProgressActionBar progressActionBar = new ProgressActionBar(getTeamMembers(island));
             try {
-                deleteIslandBlocks(island, progressActionBar.startStage(messages.clearingIslandProgress)).join();
-                if (IridiumSkyblock.getInstance().getConfiguration().generatorType.isTerrainGenerator())
-                    regenerateTerrain(island, progressActionBar.startStage(messages.regeneratingTerrainProgress)).join();
+                if (usesSlimeWorlds()) {
+                    forEachWorldName(island, slimeWorlds::create).join();
+                } else {
+                    clearEntities(island);
+                    deleteIslandBlocks(island, progressActionBar.startStage(messages.clearingIslandProgress)).join();
+                    if (IridiumSkyblock.getInstance().getConfiguration().generatorType.isTerrainGenerator())
+                        regenerateTerrain(island, progressActionBar.startStage(messages.regeneratingTerrainProgress)).join();
+                }
                 IridiumSkyblock.getInstance().getSchematicManager().pasteSchematic(island, schematicConfig, progressActionBar.startStage(messages.pastingSchematicProgress)).join();
             } finally {
                 progressActionBar.stop();
+                if (usesSlimeWorlds()) forEachWorldName(island, (worldName, environment) -> slimeWorlds.finishCreating(worldName)).join();
             }
             setIslandBiome(island, schematicConfig);
         });
@@ -348,9 +365,8 @@ public class IslandManager extends TeamManager<Island, User> {
     }
 
     private void setHome(Island island, Schematics.SchematicConfig schematicConfig) {
-        Location location = island.getCenter(getWorld(World.Environment.NORMAL)).add(schematicConfig.xHome, schematicConfig.yHome, schematicConfig.zHome);
-        location.setYaw(schematicConfig.yawHome);
-        island.setHome(location);
+        Location home = island.getCenter(null).add(schematicConfig.xHome, schematicConfig.yHome, schematicConfig.zHome);
+        island.setHome(new NamedWorldLocation(getWorldName(island, World.Environment.NORMAL), home.getX(), home.getY(), home.getZ(), schematicConfig.yawHome, 0));
     }
 
     public void setIslandBiome(Island island, Schematics.SchematicConfig schematicConfig) {
@@ -438,7 +454,9 @@ public class IslandManager extends TeamManager<Island, User> {
         Bukkit.getPluginManager().callEvent(islandDeleteEvent);
         if (islandDeleteEvent.isCancelled()) return false;
 
-        if (IridiumSkyblock.getInstance().getConfiguration().removeIslandBlocksOnDelete) {
+        if (usesSlimeWorlds()) {
+            deleteSlimeWorlds(island);
+        } else if (IridiumSkyblock.getInstance().getConfiguration().removeIslandBlocksOnDelete) {
             CompletableFuture<Void> blocksDeleted = deleteIslandBlocks(island);
             if (IridiumSkyblock.getInstance().getConfiguration().generatorType.isTerrainGenerator())
                 blocksDeleted.thenCompose(unused -> regenerateTerrain(island));
@@ -702,7 +720,11 @@ public class IslandManager extends TeamManager<Island, User> {
         Map<XMaterial, Integer> teamBlocks = new HashMap<>();
         Map<EntityType, Integer> teamSpawners = new HashMap<>();
 
+        // The amounts of islands nobody is using can't have changed, and loading every island to count them would be slow
+        if (usesSlimeWorlds() && getLoadedWorlds(island).isEmpty()) return CompletableFuture.completedFuture(null);
+
         return CompletableFuture.runAsync(() -> {
+            if (usesSlimeWorlds()) forEachWorldName(island, slimeWorlds::load).join();
             List<Chunk> chunks = getIslandChunks(island).join();
             for (Chunk chunk : chunks) {
                 final int miny = getMinHeight(chunk.getWorld());
@@ -754,9 +776,7 @@ public class IslandManager extends TeamManager<Island, User> {
     }
 
     public CompletableFuture<List<Chunk>> getIslandChunks(Island island) {
-        List<World> worlds = Stream.of(getWorld(World.Environment.NORMAL), getWorld(World.Environment.NETHER), getWorld(World.Environment.THE_END))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+        List<World> worlds = getLoadedWorlds(island);
         return CompletableFuture.supplyAsync(() -> {
             List<CompletableFuture<Chunk>> chunks = new ArrayList<>();
 
@@ -902,8 +922,101 @@ public class IslandManager extends TeamManager<Island, User> {
         return null;
     }
 
+    public void setSlimeWorlds(@NotNull SlimeWorlds slimeWorlds) {
+        this.slimeWorlds = slimeWorlds;
+    }
+
+    public @Nullable SlimeWorlds getSlimeWorlds() {
+        return slimeWorlds;
+    }
+
+    public boolean usesSlimeWorlds() {
+        return slimeWorlds != null;
+    }
+
+    public boolean hasWorld(World.Environment environment) {
+        return usesSlimeWorlds() ? getWorldName(environment) != null : getWorld(environment) != null;
+    }
+
+    public @Nullable World getWorld(Island island, World.Environment environment) {
+        String worldName = getWorldName(island, environment);
+        return worldName == null ? null : Bukkit.getWorld(worldName);
+    }
+
+    public @Nullable String getWorldName(Island island, World.Environment environment) {
+        String worldName = getWorldName(environment);
+        if (worldName == null || !usesSlimeWorlds()) return worldName;
+        String sharedWorldName = IridiumSkyblock.getInstance().getConfiguration().worldName;
+        return sharedWorldName + "_" + island.getId() + worldName.substring(sharedWorldName.length());
+    }
+
+    /**
+     * Gets the world of an island, loading it first if islands have their own worlds.
+     *
+     * @return The world, or null if this dimension is disabled
+     */
+    public CompletableFuture<World> loadWorld(Island island, World.Environment environment) {
+        String worldName = getWorldName(island, environment);
+        if (worldName == null || !usesSlimeWorlds()) return CompletableFuture.completedFuture(getWorld(island, environment));
+        return slimeWorlds.load(worldName, environment);
+    }
+
+    @Override
+    public void whenWorldReady(Location location, Runnable action) {
+        if (location.getWorld() != null || !usesSlimeWorlds()) {
+            action.run();
+            return;
+        }
+        String worldName = NamedWorldLocation.getWorldName(location);
+        Optional<World.Environment> environment = getTeamViaID(getIslandId(worldName)).flatMap(island -> Arrays.stream(World.Environment.values())
+                .filter(value -> worldName.equals(getWorldName(island, value)))
+                .findFirst());
+        if (!environment.isPresent()) {
+            IridiumSkyblock.getInstance().getLogger().warning("Could not load world " + worldName + " because it does not belong to an island");
+            return;
+        }
+        slimeWorlds.load(worldName, environment.get())
+                .thenAccept(world -> Bukkit.getScheduler().runTask(IridiumSkyblock.getInstance(), action))
+                .exceptionally(throwable -> {
+                    throwable.printStackTrace();
+                    return null;
+                });
+    }
+
+    public CompletableFuture<Void> deleteSlimeWorlds(Island island) {
+        return forEachWorldName(island, (worldName, environment) -> slimeWorlds.delete(worldName)).exceptionally(throwable -> {
+            throwable.printStackTrace();
+            return null;
+        });
+    }
+
+    private CompletableFuture<Void> forEachWorldName(Island island, BiFunction<String, World.Environment, CompletableFuture<?>> operation) {
+        return CompletableFuture.allOf(Arrays.stream(World.Environment.values())
+                .filter(environment -> getWorldName(island, environment) != null)
+                .map(environment -> operation.apply(getWorldName(island, environment), environment))
+                .toArray(CompletableFuture[]::new));
+    }
+
+    private List<World> getLoadedWorlds(Island island) {
+        return Stream.of(getWorld(island, World.Environment.NORMAL), getWorld(island, World.Environment.NETHER), getWorld(island, World.Environment.THE_END))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+    }
+
+    public boolean isWorldOf(Island island, @Nullable String slimeWorldName) {
+        return island.getId() == getIslandId(slimeWorldName);
+    }
+
+    private int getIslandId(@Nullable String slimeWorldName) {
+        String prefix = IridiumSkyblock.getInstance().getConfiguration().worldName + "_";
+        if (slimeWorldName == null || !slimeWorldName.startsWith(prefix)) return 0;
+        String id = slimeWorldName.substring(prefix.length()).split("_", 2)[0];
+        return NumberUtils.toInt(id, 0);
+    }
+
     public boolean isInSkyblockWorld(World world) {
         if (world == null) return false;
+        if (usesSlimeWorlds()) return getIslandId(world.getName()) > 0;
         return world.getName().equals(getWorldName(World.Environment.NORMAL)) || world.getName().equals(getWorldName(World.Environment.NETHER)) || world.getName().equals(getWorldName(World.Environment.THE_END));
     }
 

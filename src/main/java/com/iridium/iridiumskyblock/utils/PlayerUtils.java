@@ -13,7 +13,8 @@ import java.util.Optional;
 public class PlayerUtils {
 
     public static void teleportSpawn(Player player) {
-        player.teleport(getSpawn(player));
+        Location spawn = getSpawn(player);
+        IridiumSkyblock.getInstance().getIslandManager().whenWorldReady(spawn, () -> player.teleport(spawn));
     }
 
     public static Location getSpawn(Player player) {

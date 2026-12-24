@@ -4,6 +4,7 @@ import com.cryptomorin.xseries.reflection.XReflection;
 import com.iridium.iridiumcore.utils.StringUtils;
 import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.database.Island;
+import com.iridium.iridiumskyblock.managers.IslandManager;
 import com.iridium.iridiumskyblock.utils.LocationUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -14,7 +15,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
-import java.util.Objects;
 import java.util.Optional;
 
 public class PlayerPortalListener implements Listener {
@@ -35,9 +35,7 @@ public class PlayerPortalListener implements Listener {
         World worldFrom = event.getFrom().getWorld();
         World worldTo = event.getTo().getWorld();
 
-        World overworld = IridiumSkyblock.getInstance().getIslandManager().getWorld(World.Environment.NORMAL);
-        World nether = IridiumSkyblock.getInstance().getIslandManager().getWorld(World.Environment.NETHER);
-        World end = IridiumSkyblock.getInstance().getIslandManager().getWorld(World.Environment.THE_END);
+        IslandManager islandManager = IridiumSkyblock.getInstance().getIslandManager();
 
         // We don't care if the player travels within the same world or dimension.
         if((worldTo != null) && (worldFrom == worldTo || worldFrom.getEnvironment() == worldTo.getEnvironment())) {
@@ -47,7 +45,7 @@ public class PlayerPortalListener implements Listener {
         Island island = islandCheck.get();
         int level = island.getLevel();
         Location playerLocation = player.getLocation();
-        World destination = worldFrom;
+        World.Environment destinationEnvironment = worldFrom.getEnvironment();
 
         // ==================
         // |  NETHER CHECK  |
@@ -55,7 +53,7 @@ public class PlayerPortalListener implements Listener {
 
         if(event.getCause() == PlayerTeleportEvent.TeleportCause.NETHER_PORTAL) {
             // We don't teleport if the Nether is disabled.
-            if(worldTo == null && nether == null) {
+            if(worldTo == null && !islandManager.hasWorld(World.Environment.NETHER)) {
                 event.setCancelled(true);
                 player.sendMessage(StringUtils.color(IridiumSkyblock.getInstance().getMessages().netherIslandsDisabled
                         .replace("%prefix%", IridiumSkyblock.getInstance().getConfiguration().prefix)
@@ -74,7 +72,7 @@ public class PlayerPortalListener implements Listener {
             }
 
             // Set teleport location
-            destination = Objects.equals(worldFrom, nether) ? overworld : nether;
+            destinationEnvironment = worldFrom.getEnvironment() == World.Environment.NETHER ? World.Environment.NORMAL : World.Environment.NETHER;
         }
 
         // ===============
@@ -83,7 +81,7 @@ public class PlayerPortalListener implements Listener {
 
         if(event.getCause() == PlayerTeleportEvent.TeleportCause.END_PORTAL) {
             // We don't teleport if the End is disabled.
-            if(worldTo == null && end == null) {
+            if(worldTo == null && !islandManager.hasWorld(World.Environment.THE_END)) {
                 event.setCancelled(true);
                 player.sendMessage(StringUtils.color(IridiumSkyblock.getInstance().getMessages().endIslandsDisabled
                         .replace("%prefix%", IridiumSkyblock.getInstance().getConfiguration().prefix)
@@ -102,7 +100,19 @@ public class PlayerPortalListener implements Listener {
             }
 
             // Set teleport location
-            destination = Objects.equals(worldFrom, end) ? overworld : end;
+            destinationEnvironment = worldFrom.getEnvironment() == World.Environment.THE_END ? World.Environment.NORMAL : World.Environment.THE_END;
+        }
+
+        World destination = islandManager.getWorld(island, destinationEnvironment);
+        if (destination == null && islandManager.usesSlimeWorlds()) {
+            event.setCancelled(true);
+            islandManager.loadWorld(island, destinationEnvironment).thenAccept(world -> Bukkit.getScheduler().runTask(IridiumSkyblock.getInstance(), () -> {
+                if (world != null && player.getWorld().equals(worldFrom)) islandManager.teleport(player, island.getCenter(world), island);
+            })).exceptionally(throwable -> {
+                throwable.printStackTrace();
+                return null;
+            });
+            return;
         }
 
         event.setTo(island.getCenter(destination));

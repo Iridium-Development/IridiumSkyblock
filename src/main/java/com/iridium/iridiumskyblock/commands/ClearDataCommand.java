@@ -5,6 +5,7 @@ import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.database.Island;
 import com.iridium.iridiumskyblock.database.User;
 import com.iridium.iridiumskyblock.managers.DatabaseManager;
+import com.iridium.iridiumskyblock.managers.IslandManager;
 import com.iridium.iridiumskyblock.managers.tablemanagers.*;
 import com.iridium.iridiumteams.IridiumTeams;
 import com.iridium.iridiumteams.commands.Command;
@@ -103,6 +104,8 @@ public class ClearDataCommand extends Command < Island, User > {
                     case ALL:
                     case ISLAND: {
                         databaseManager.getIslandTableManager().delete(islands).join();
+                        IslandManager islandManager = IridiumSkyblock.getInstance().getIslandManager();
+                        if (islandManager.usesSlimeWorlds()) islands.forEach(islandManager::deleteSlimeWorlds);
                         if (!all) break;
                     }
                     case INVITE: {

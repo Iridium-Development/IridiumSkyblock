@@ -18,6 +18,14 @@ repositories {
     maven("https://papermc.io/repo/repository/maven-public/")
     maven("https://jitpack.io")
     maven("https://maven.enginehub.org/repo/")
+    maven("https://repo.infernalsuite.com/repository/maven-releases/") {
+        // The Gradle metadata only allows Java 21 projects to depend on it
+        metadataSources {
+            mavenPom()
+            ignoreGradleMetadataRedirection()
+        }
+        content { includeGroup("com.infernalsuite.asp") }
+    }
 }
 
 dependencies {
@@ -25,7 +33,7 @@ dependencies {
     implementation("org.jetbrains:annotations:26.1.0")
     implementation("com.j256.ormlite:ormlite-core:6.1")
     implementation("com.j256.ormlite:ormlite-jdbc:6.1")
-    implementation("com.iridium:IridiumTeams:2.6.23")
+    implementation("com.iridium:IridiumTeams:2.6.24")
     implementation("commons-lang:commons-lang:2.6")
 
     // Other dependencies that are not required or already available at runtime
@@ -33,6 +41,7 @@ dependencies {
     compileOnly("org.spigotmc:spigot-api:26.2-R0.1-SNAPSHOT")
     compileOnly("com.github.MilkBowl:VaultAPI:1.7.1")
     compileOnly("net.ess3:EssentialsXSpawn:2.16.1")
+    compileOnly("com.infernalsuite.asp:api:4.1.0")
     compileOnly("com.sk89q.worldedit:worldedit-bukkit:7.2.13-SNAPSHOT")
 
     // Enable lombok annotation processing

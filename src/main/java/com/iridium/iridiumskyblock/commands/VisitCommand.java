@@ -8,6 +8,7 @@ import com.iridium.iridiumskyblock.gui.VisitGUI;
 import com.iridium.iridiumteams.IridiumTeams;
 import com.iridium.iridiumteams.commands.Command;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -41,7 +42,8 @@ public class VisitCommand extends Command<Island, User> {
             ));
             return false;
         }
-        player.teleport(island.get().getHome());
+        Location home = island.get().getHome();
+        IridiumSkyblock.getInstance().getIslandManager().whenWorldReady(home, () -> player.teleport(home));
         return true;
     }
 

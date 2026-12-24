@@ -5,6 +5,7 @@ import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.enhancements.SizeEnhancementData;
 import com.iridium.iridiumskyblock.managers.IslandManager;
 import com.iridium.iridiumteams.Rank;
+import com.iridium.iridiumteams.database.NamedWorldLocation;
 import com.iridium.iridiumteams.database.Team;
 import com.j256.ormlite.field.DatabaseField;
 import lombok.Getter;
@@ -48,7 +49,7 @@ public class Island extends Team {
     }
 
     public Location getCenter(World world) {
-        if (getId() == 1) return new Location(world, 0, 0, 0);
+        if (getId() == 1 || IridiumSkyblock.getInstance().getIslandManager().usesSlimeWorlds()) return new Location(world, 0, 0, 0);
         // In this algorithm position 2 is where id 1 is, position 3 is where id 2 is, ect.
         int position = getId() - 1;
 
@@ -144,6 +145,9 @@ public class Island extends Team {
 
     public boolean isInIsland(Location location) {
         IslandManager islandManager = IridiumSkyblock.getInstance().getTeamManager();
+        if (islandManager.usesSlimeWorlds()) {
+            return islandManager.isWorldOf(this, NamedWorldLocation.getWorldName(location)) && isInIsland(location.getBlockX(), location.getBlockZ());
+        }
         World world = location.getWorld();
         if (islandManager.isInSkyblockWorld(world)) {
             return isInIsland(location.getBlockX(), location.getBlockZ());

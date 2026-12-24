@@ -91,13 +91,13 @@ public class SchematicManager {
         List<CompletableFuture<Void>> completableFutures = new ArrayList<>();
 
         if (IridiumSkyblock.getInstance().getConfiguration().enabledWorlds.getOrDefault(World.Environment.NORMAL, true)) {
-            completableFutures.add(pasteSchematic(island, schematic.overworld, IridiumSkyblock.getInstance().getTeamManager().getWorld(World.Environment.NORMAL), progress.addPart()));
+            completableFutures.add(pasteSchematic(island, schematic.overworld, IridiumSkyblock.getInstance().getTeamManager().getWorld(island, World.Environment.NORMAL), progress.addPart()));
         }
         if (IridiumSkyblock.getInstance().getConfiguration().enabledWorlds.getOrDefault(World.Environment.NETHER, true)) {
-            completableFutures.add(pasteSchematic(island, schematic.nether, IridiumSkyblock.getInstance().getTeamManager().getWorld(World.Environment.NETHER), progress.addPart()));
+            completableFutures.add(pasteSchematic(island, schematic.nether, IridiumSkyblock.getInstance().getTeamManager().getWorld(island, World.Environment.NETHER), progress.addPart()));
         }
         if (IridiumSkyblock.getInstance().getConfiguration().enabledWorlds.getOrDefault(World.Environment.THE_END, true)) {
-            completableFutures.add(pasteSchematic(island, schematic.end, IridiumSkyblock.getInstance().getTeamManager().getWorld(World.Environment.THE_END), progress.addPart()));
+            completableFutures.add(pasteSchematic(island, schematic.end, IridiumSkyblock.getInstance().getTeamManager().getWorld(island, World.Environment.THE_END), progress.addPart()));
         }
 
         return CompletableFuture.runAsync(() -> completableFutures.forEach(CompletableFuture::join));
