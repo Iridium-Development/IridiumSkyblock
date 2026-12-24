@@ -1,11 +1,11 @@
 package com.iridium.iridiumskyblock.blocks;
 
+import com.iridium.iridiumcore.utils.ChunkUtils;
 import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.database.Island;
 import com.iridium.iridiumskyblock.database.User;
 import com.iridium.iridiumskyblock.utils.LocationUtils;
 import com.iridium.iridiumteams.managers.SupportManager;
-import io.papermc.lib.PaperLib;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -26,7 +26,7 @@ public class ColumnDeleter implements ColumnEditor {
 
     @Override
     public CompletableFuture<Boolean> loadChunk(int chunkX, int chunkZ) {
-        return PaperLib.getChunkAtAsync(world, chunkX, chunkZ, false).thenApply(Objects::nonNull);
+        return ChunkUtils.getChunkAtAsync(world, chunkX, chunkZ, false).thenApply(Objects::nonNull);
     }
 
     @Override

@@ -4,9 +4,11 @@ import com.cryptomorin.xseries.XBiome;
 import com.cryptomorin.xseries.XEntityType;
 import com.cryptomorin.xseries.XMaterial;
 import com.cryptomorin.xseries.reflection.XReflection;
+import com.iridium.iridiumcore.utils.ChunkUtils;
 import com.iridium.iridiumcore.utils.ItemStackUtils;
 import com.iridium.iridiumcore.utils.Placeholder;
 import com.iridium.iridiumcore.utils.StringUtils;
+import com.iridium.iridiumcore.utils.TeleportUtils;
 import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.api.IslandCreateEvent;
 import com.iridium.iridiumskyblock.api.IslandDeleteEvent;
@@ -38,7 +40,6 @@ import com.j256.ormlite.stmt.Where;
 import de.tr7zw.changeme.nbtapi.NBT;
 import de.tr7zw.changeme.nbtapi.NBTCompound;
 import de.tr7zw.changeme.nbtapi.NBTFile;
-import io.papermc.lib.PaperLib;
 import org.apache.commons.lang.math.NumberUtils;
 import org.bukkit.*;
 import org.bukkit.block.BlockState;
@@ -60,6 +61,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -165,7 +167,7 @@ public class IslandManager extends TeamManager<Island, User> {
     }
 
     private void setIslandBiome(Island island, XBiome biome, World world) {
-        getIslandChunks(island).thenAccept(chunks -> {
+        getIslandChunks(island, Collections.singletonList(world)).thenAccept(chunks -> {
             Location pos1 = island.getPosition1(world);
             Location pos2 = island.getPosition2(world);
             biome.setBiome(pos1, pos2).thenRun(() -> {
@@ -272,45 +274,48 @@ public class IslandManager extends TeamManager<Island, User> {
 
     @Override
     public CompletableFuture<Island> createTeam(@NotNull Player owner, String name) {
-        return CompletableFuture.supplyAsync(() -> {
-            String schematic = getSchematic(owner).join();
-            if (schematic == null) return null;
+        return CompletableFuture.supplyAsync(() -> prepareIsland(owner, name)).thenCompose(Function.identity()).exceptionally(throwable -> {
+            throwable.printStackTrace();
+            return null;
+        });
+    }
 
-            User user = IridiumSkyblock.getInstance().getUserManager().getUser(owner);
-            Schematics.SchematicConfig schematicConfig = IridiumSkyblock.getInstance().getSchematics().schematics.get(schematic);
+    private CompletableFuture<Island> prepareIsland(Player owner, String name) {
+        String schematic = getSchematic(owner).join();
+        if (schematic == null) return CompletableFuture.completedFuture(null);
 
-            if (IridiumSkyblock.getInstance().getConfiguration().islandCreationCost) {
-                if (schematicConfig.regenCost.money != 0 || !schematicConfig.regenCost.bankItems.isEmpty()) {
-                    if (!IridiumSkyblock.getInstance().getSchematicManager().buy(owner, schematicConfig)) {
-                        return null;
-                    }
+        User user = IridiumSkyblock.getInstance().getUserManager().getUser(owner);
+        Schematics.SchematicConfig schematicConfig = IridiumSkyblock.getInstance().getSchematics().schematics.get(schematic);
+
+        if (IridiumSkyblock.getInstance().getConfiguration().islandCreationCost) {
+            if (schematicConfig.regenCost.money != 0 || !schematicConfig.regenCost.bankItems.isEmpty()) {
+                if (!IridiumSkyblock.getInstance().getSchematicManager().buy(owner, schematicConfig)) {
+                    return CompletableFuture.completedFuture(null);
                 }
             }
+        }
 
-            IslandCreateEvent islandCreateEvent = getIslandCreateEvent(user, name, schematicConfig).join();
-            if (islandCreateEvent.isCancelled()) return null;
+        IslandCreateEvent islandCreateEvent = getIslandCreateEvent(user, name, schematicConfig).join();
+        if (islandCreateEvent.isCancelled()) return CompletableFuture.completedFuture(null);
 
-            owner.sendMessage(StringUtils.color(IridiumSkyblock.getInstance().getMessages().creatingIsland
-                    .replace("%prefix%", IridiumSkyblock.getInstance().getConfiguration().prefix)
-            ));
+        owner.sendMessage(StringUtils.color(IridiumSkyblock.getInstance().getMessages().creatingIsland
+                .replace("%prefix%", IridiumSkyblock.getInstance().getConfiguration().prefix)
+        ));
 
-            Island island = new Island(islandCreateEvent.getIslandName());
+        Island island = new Island(islandCreateEvent.getIslandName());
 
-            IridiumSkyblock.getInstance().getDatabaseManager().registerIsland(island).join();
+        IridiumSkyblock.getInstance().getDatabaseManager().registerIsland(island).join();
 
-            user.setTeam(island);
-            user.setUserRank(Rank.OWNER.getId());
+        user.setTeam(island);
+        user.setUserRank(Rank.OWNER.getId());
 
-            generateIsland(island, islandCreateEvent.getSchematicConfig()).join();
+        // Joining here would let this thread pick up unrelated async tasks and delay the teleport until they finish
+        return generateIsland(island, islandCreateEvent.getSchematicConfig()).thenApply(unused -> {
             Bukkit.getScheduler().runTask(IridiumSkyblock.getInstance(), () -> {
                 teleport(owner, island.getHome(), island);
                 IridiumSkyblock.getInstance().getNms().sendTitle(owner, IridiumSkyblock.getInstance().getConfiguration().islandCreateTitle, IridiumSkyblock.getInstance().getConfiguration().islandCreateSubTitle, 20, 40, 20);
             });
-
             return island;
-        }).exceptionally(throwable -> {
-            throwable.printStackTrace();
-            return null;
         });
     }
 
@@ -776,7 +781,10 @@ public class IslandManager extends TeamManager<Island, User> {
     }
 
     public CompletableFuture<List<Chunk>> getIslandChunks(Island island) {
-        List<World> worlds = getLoadedWorlds(island);
+        return getIslandChunks(island, getLoadedWorlds(island));
+    }
+
+    private CompletableFuture<List<Chunk>> getIslandChunks(Island island, List<World> worlds) {
         return CompletableFuture.supplyAsync(() -> {
             List<CompletableFuture<Chunk>> chunks = new ArrayList<>();
 
@@ -791,12 +799,14 @@ public class IslandManager extends TeamManager<Island, User> {
 
                 for (int x = minX; x <= maxX; x++) {
                     for (int z = minZ; z <= maxZ; z++) {
-                        chunks.add(IridiumSkyblock.getInstance().getMultiVersion().getChunkAt(pos1.getWorld(), x, z));
+                        chunks.add(ChunkUtils.getChunkAtAsync(world, x, z, true));
                     }
                 }
             }
-            return chunks.stream().map(CompletableFuture::join).collect(Collectors.toList());
-        }).exceptionally(throwable -> {
+            return chunks;
+        }).thenCompose(chunks -> CompletableFuture.allOf(chunks.toArray(new CompletableFuture[0]))
+                .thenApply(unused -> chunks.stream().map(CompletableFuture::join).collect(Collectors.toList()))
+        ).exceptionally(throwable -> {
             throwable.printStackTrace();
             return Collections.emptyList();
         });
@@ -1065,7 +1075,7 @@ public class IslandManager extends TeamManager<Island, User> {
             return false;
         }
         player.setFallDistance(0.0F);
-        PaperLib.teleportAsync(player, safeLocation);
+        TeleportUtils.teleportAsync(player, safeLocation);
         return true;
     }
 

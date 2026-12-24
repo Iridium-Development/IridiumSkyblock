@@ -1,7 +1,7 @@
 package com.iridium.iridiumskyblock.blocks;
 
+import com.iridium.iridiumcore.utils.ChunkUtils;
 import com.iridium.iridiumskyblock.utils.LocationUtils;
-import io.papermc.lib.PaperLib;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -22,9 +22,9 @@ public class ColumnCopier implements ColumnEditor {
     @Override
     public CompletableFuture<Boolean> loadChunk(int chunkX, int chunkZ) {
         // An ungenerated chunk will get the same terrain from the world generator
-        return PaperLib.getChunkAtAsync(target, chunkX, chunkZ, false).thenCompose(chunk -> {
+        return ChunkUtils.getChunkAtAsync(target, chunkX, chunkZ, false).thenCompose(chunk -> {
             if (chunk == null) return CompletableFuture.completedFuture(false);
-            return PaperLib.getChunkAtAsync(source, chunkX, chunkZ, true).thenApply(Objects::nonNull);
+            return ChunkUtils.getChunkAtAsync(source, chunkX, chunkZ, true).thenApply(Objects::nonNull);
         });
     }
 

@@ -7,12 +7,12 @@ import com.infernalsuite.asp.api.world.SlimeWorld;
 import com.infernalsuite.asp.api.world.SlimeWorldInstance;
 import com.infernalsuite.asp.api.world.properties.SlimeProperties;
 import com.infernalsuite.asp.api.world.properties.SlimePropertyMap;
+import com.iridium.iridiumcore.utils.TeleportUtils;
 import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.configs.Generators;
 import com.iridium.iridiumskyblock.managers.IslandManager;
 import com.iridium.iridiumskyblock.utils.PlayerUtils;
 import com.iridium.iridiumteams.database.NamedWorldLocation;
-import io.papermc.lib.PaperLib;
 import org.bukkit.Bukkit;
 import org.bukkit.GameRule;
 import org.bukkit.Location;
@@ -142,7 +142,7 @@ public class SlimeWorlds implements Listener {
         IslandManager islandManager = plugin.getIslandManager();
         Location location = NamedWorldLocation.deserialize(quitLocation);
         if (islandManager.getTeamViaLocation(location).filter(island -> islandManager.canVisit(player, island)).isPresent()) {
-            islandManager.whenWorldReady(location, () -> PaperLib.teleportAsync(player, location));
+            islandManager.whenWorldReady(location, () -> TeleportUtils.teleportAsync(player, location));
         } else {
             player.teleport(PlayerUtils.getServerSpawn(player));
         }
