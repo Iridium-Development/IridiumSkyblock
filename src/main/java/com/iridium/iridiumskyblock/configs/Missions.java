@@ -48,7 +48,7 @@ public class Missions extends com.iridium.iridiumteams.configs.Missions {
 
         this.missions = ImmutableMap.<String, Mission>builder()
                 .put("farmer", new Mission(ImmutableMap.<Integer, MissionData>builder()
-                        .put(1, new MissionData(new Item(XMaterial.SUGAR_CANE, 1, "&9&lFarmer",
+                        .put(1, withCompletedItem(new MissionData(new Item(XMaterial.SUGAR_CANE, 1, "&9&lFarmer",
                                 Arrays.asList(
                                         "&7Complete Island Missions to gain rewards",
                                         "&7Which can be used to purchase Island Upgrades",
@@ -75,10 +75,10 @@ public class Missions extends com.iridium.iridiumteams.configs.Missions {
                                         "&9&l* &7+5 Island Crystals\n" +
                                         "&9&l* &7+1000 Money\n" +
                                         "&7/is rewards to redeem rewards"
-                        )).build(), MissionType.DAILY))
+                        ))).build(), MissionType.DAILY))
 
                 .put("hunter", new Mission(ImmutableMap.<Integer, MissionData>builder()
-                        .put(1, new MissionData(new Item(XMaterial.BONE, 1, "&9&lHunter",
+                        .put(1, withCompletedItem(new MissionData(new Item(XMaterial.BONE, 1, "&9&lHunter",
                                 Arrays.asList(
                                         "&7Complete Island Missions to gain rewards",
                                         "&7Which can be used to purchase Island Upgrades",
@@ -105,10 +105,10 @@ public class Missions extends com.iridium.iridiumteams.configs.Missions {
                                         "&9&l* &7+5 Island Crystals\n" +
                                         "&9&l* &7+1000 Money\n" +
                                         "&7/is rewards to redeem rewards"
-                        )).build(), MissionType.DAILY))
+                        ))).build(), MissionType.DAILY))
 
                 .put("baker", new Mission(ImmutableMap.<Integer, MissionData>builder()
-                        .put(1, new MissionData(new Item(XMaterial.BREAD, 1, "&9&lBaker",
+                        .put(1, withCompletedItem(new MissionData(new Item(XMaterial.BREAD, 1, "&9&lBaker",
                                 Arrays.asList(
                                         "&7Complete Island Missions to gain rewards",
                                         "&7Which can be used to purchase Island Upgrades",
@@ -133,10 +133,10 @@ public class Missions extends com.iridium.iridiumteams.configs.Missions {
                                         "&9&l* &7+5 Island Crystals\n" +
                                         "&9&l* &7+1000 Money\n" +
                                         "&7/is rewards to redeem rewards"
-                        )).build(), MissionType.DAILY))
+                        ))).build(), MissionType.DAILY))
 
                 .put("miner", new Mission(ImmutableMap.<Integer, MissionData>builder()
-                        .put(1, new MissionData(new Item(XMaterial.GOLD_ORE, 1, "&9&lMiner",
+                        .put(1, withCompletedItem(new MissionData(new Item(XMaterial.GOLD_ORE, 1, "&9&lMiner",
                                 Arrays.asList(
                                         "&7Complete Island Missions to gain rewards",
                                         "&7Which can be used to purchase Island Upgrades",
@@ -163,10 +163,10 @@ public class Missions extends com.iridium.iridiumteams.configs.Missions {
                                         "&9&l* &7+5 Island Crystals\n" +
                                         "&9&l* &7+1000 Money\n" +
                                         "&7/is rewards to redeem rewards"
-                        )).build(), MissionType.DAILY))
+                        ))).build(), MissionType.DAILY))
 
                 .put("fisherman", new Mission(ImmutableMap.<Integer, MissionData>builder()
-                        .put(1, new MissionData(new Item(XMaterial.FISHING_ROD, 1, "&9&lFisherman",
+                        .put(1, withCompletedItem(new MissionData(new Item(XMaterial.FISHING_ROD, 1, "&9&lFisherman",
                                 Arrays.asList(
                                         "&7Complete Island Missions to gain rewards",
                                         "&7Which can be used to purchase Island Upgrades",
@@ -191,10 +191,10 @@ public class Missions extends com.iridium.iridiumteams.configs.Missions {
                                         "&9&l* &7+5 Island Crystals\n" +
                                         "&9&l* &7+1000 Money\n" +
                                         "&7/is rewards to redeem rewards"
-                        )).build(), MissionType.DAILY))
+                        ))).build(), MissionType.DAILY))
 
                 .put("blacksmith", new Mission(ImmutableMap.<Integer, MissionData>builder()
-                        .put(1, new MissionData(new Item(XMaterial.IRON_INGOT, 1, "&9&lBlacksmith",
+                        .put(1, withCompletedItem(new MissionData(new Item(XMaterial.IRON_INGOT, 1, "&9&lBlacksmith",
                                 Arrays.asList(
                                         "&7Complete Island Missions to gain rewards",
                                         "&7Which can be used to purchase Island Upgrades",
@@ -219,10 +219,10 @@ public class Missions extends com.iridium.iridiumteams.configs.Missions {
                                         "&9&l* &7+5 Island Crystals\n" +
                                         "&9&l* &7+1000 Money\n" +
                                         "&7/is rewards to redeem rewards"
-                        )).build(), MissionType.DAILY))
+                        ))).build(), MissionType.DAILY))
 
                 .put("brewer", new Mission(ImmutableMap.<Integer, MissionData>builder()
-                        .put(1, new MissionData(new Item(XMaterial.POTION, 1, "&9&lPotion Brewer",
+                        .put(1, withCompletedItem(new MissionData(new Item(XMaterial.POTION, 1, "&9&lPotion Brewer",
                                 Arrays.asList(
                                         "&7Complete Island Missions to gain rewards",
                                         "&7Which can be used to purchase Island Upgrades",
@@ -248,7 +248,7 @@ public class Missions extends com.iridium.iridiumteams.configs.Missions {
                                         "&9&l* &7+5 Island Crystals\n" +
                                         "&9&l* &7+1000 Money\n" +
                                         "&7/is rewards to redeem rewards"
-                        )).build(), MissionType.DAILY))
+                        ))).build(), MissionType.DAILY))
 
                 .put("mine_oak", createOnceMission(XMaterial.OAK_LOG, "Lumberjack", 1, 10, ImmutableMap.of("MINE:LOGS", "Mine %s Logs"), 10, 100, 1000))
                 .put("stone_age", createOnceMission(XMaterial.STONE, "Stone Age", 1, 11, ImmutableMap.of("MINE:STONES", "Mine %s Stone or Cobblestone"), 100, 1000, 10000))
@@ -289,7 +289,10 @@ public class Missions extends com.iridium.iridiumteams.configs.Missions {
         for (int i = 0; i < amounts.length; i++) {
             String displayName = amounts.length == 1 ? name : name + " " + ONCE_LEVEL_NAMES[i];
             int tier = ONCE_MONEY.length - amounts.length + i;
-            levels.put(i + 1, createOnceMissionLevel(icon, displayName, page, slot, objectives, amounts[i], tier));
+            MissionData level = createOnceMissionLevel(icon, displayName, page, slot, objectives, amounts[i], tier);
+            // Earlier levels are replaced by the next level as soon as they are completed
+            boolean finalLevel = i == amounts.length - 1;
+            levels.put(i + 1, finalLevel ? withCompletedItem(level) : level);
         }
         return new Mission(levels.build(), MissionType.ONCE);
     }

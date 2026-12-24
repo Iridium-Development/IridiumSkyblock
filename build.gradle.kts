@@ -33,7 +33,7 @@ dependencies {
     implementation("org.jetbrains:annotations:26.1.0")
     implementation("com.j256.ormlite:ormlite-core:6.1")
     implementation("com.j256.ormlite:ormlite-jdbc:6.1")
-    implementation("com.iridium:IridiumTeams:2.6.25")
+    implementation("com.iridium:IridiumTeams:2.6.25.2")
     implementation("commons-lang:commons-lang:2.6")
 
     // Other dependencies that are not required or already available at runtime
