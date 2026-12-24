@@ -26,6 +26,11 @@ public class Messages extends com.iridium.iridiumteams.configs.Messages {
     public String noSafeLocation = "%prefix% &7Could not find a safe location to teleport to.";
     public String cannotHurtPlayers = "%prefix% &7You cannot hurt players on your Island.";
     public String creatingIsland = "%prefix% &7Creating Island, please wait...";
+    public String clearingIslandProgress = "&9Clearing Island &8[%progress_bar%&8] &7%progress%%";
+    public String regeneratingTerrainProgress = "&9Regenerating Terrain &8[%progress_bar%&8] &7%progress%%";
+    public String pastingSchematicProgress = "&9Building Island &8[%progress_bar%&8] &7%progress%%";
+    public String progressBarFilledColor = "&9";
+    public String progressBarEmptyColor = "&7";
     public String noBiomeCategory = "%prefix% &7No biome category with that name.";
     public String noBiome = "%prefix% &7No biome with that name.";
     public String changedBiome = "%prefix% &7%player% successfully changed your Island biome to %biome%.";

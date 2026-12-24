@@ -16,6 +16,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.DoubleConsumer;
 
 public class SchematicAsync implements SchematicPaster {
 
@@ -23,8 +24,15 @@ public class SchematicAsync implements SchematicPaster {
 
     @Override
     public void paste(File file, Location location, Boolean ignoreAirBlock, CompletableFuture<Void> completableFuture) {
+        paste(file, location, ignoreAirBlock, completableFuture, progress -> {
+        });
+    }
+
+    @Override
+    public void paste(File file, Location location, Boolean ignoreAirBlock, CompletableFuture<Void> completableFuture, DoubleConsumer progress) {
         SchematicData schematicData = getSchematicData(file);
         ListIterator<Coordinate> coordinates = getCoordinates(schematicData);
+        int totalCoordinates = schematicData.width * schematicData.height * schematicData.length;
         int delay = IridiumSkyblock.getInstance().getConfiguration().pasterDelayInTick;
 
         short length = schematicData.length;
@@ -61,6 +69,7 @@ public class SchematicAsync implements SchematicPaster {
                         }
                     }
                 }
+                progress.accept((double) coordinates.nextIndex() / totalCoordinates);
                 if (!coordinates.hasNext()) {
                     for (Tag tag : schematicData.tileEntities) {
                         if (!(tag instanceof CompoundTag))

@@ -71,7 +71,7 @@ public class WorldEdit implements SchematicPaster {
                 completableFuture.complete(null);
             }
         } catch (IOException | WorldEditException e) {
-            e.printStackTrace();
+            completableFuture.completeExceptionally(e);
         }
     }
 

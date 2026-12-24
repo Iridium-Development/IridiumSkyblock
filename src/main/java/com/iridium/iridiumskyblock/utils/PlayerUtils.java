@@ -25,6 +25,10 @@ public class PlayerUtils {
             }
         }
 
+        return getServerSpawn(player);
+    }
+
+    public static Location getServerSpawn(Player player) {
         for(SpawnSupport spawnSupport : IridiumSkyblock.getInstance().getSupportManager().getSpawnSupport()) {
             return spawnSupport.getSpawn(player);
         }

@@ -10,18 +10,23 @@ import com.iridium.iridiumcore.utils.StringUtils;
 import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.api.IslandCreateEvent;
 import com.iridium.iridiumskyblock.api.IslandDeleteEvent;
+import com.iridium.iridiumskyblock.blocks.AreaEditQueue;
+import com.iridium.iridiumskyblock.blocks.ColumnCopier;
+import com.iridium.iridiumskyblock.blocks.ColumnDeleter;
+import com.iridium.iridiumskyblock.configs.Messages;
 import com.iridium.iridiumskyblock.configs.Schematics;
 import com.iridium.iridiumskyblock.database.Island;
 import com.iridium.iridiumskyblock.database.User;
 import com.iridium.iridiumskyblock.gui.CreateGUI;
 import com.iridium.iridiumskyblock.managers.tablemanagers.SqlTableManager;
+import com.iridium.iridiumskyblock.progress.Progress;
+import com.iridium.iridiumskyblock.progress.ProgressActionBar;
 import com.iridium.iridiumskyblock.utils.LocationUtils;
 import com.iridium.iridiumskyblock.utils.PlayerUtils;
 import com.iridium.iridiumteams.LogType;
 import com.iridium.iridiumteams.Rank;
 import com.iridium.iridiumteams.Setting;
 import com.iridium.iridiumteams.database.*;
-import com.iridium.iridiumteams.managers.SupportManager;
 import com.iridium.iridiumteams.managers.TeamManager;
 import com.iridium.iridiumteams.missions.Mission;
 import com.iridium.iridiumteams.missions.MissionData;
@@ -34,7 +39,6 @@ import de.tr7zw.changeme.nbtapi.NBTCompound;
 import de.tr7zw.changeme.nbtapi.NBTFile;
 import io.papermc.lib.PaperLib;
 import org.bukkit.*;
-import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.CreatureSpawner;
 import org.bukkit.boss.DragonBattle;
@@ -44,7 +48,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -60,6 +63,8 @@ import java.util.stream.Stream;
 import static com.iridium.iridiumskyblock.utils.LocationUtils.getMinHeight;
 
 public class IslandManager extends TeamManager<Island, User> {
+
+    private final AreaEditQueue areaEditQueue = new AreaEditQueue();
 
     public IslandManager() {
         super(IridiumSkyblock.getInstance());
@@ -310,14 +315,36 @@ public class IslandManager extends TeamManager<Island, User> {
 
     public CompletableFuture<Void> generateIsland(Island island, Schematics.SchematicConfig schematicConfig) {
         return CompletableFuture.runAsync(() -> {
+            Messages messages = IridiumSkyblock.getInstance().getMessages();
             setHome(island, schematicConfig);
+            teleportPlayersToSpawn(island).join();
             clearEntities(island);
-            deleteIslandBlocks(island).join();
-            if (IridiumSkyblock.getInstance().getConfiguration().generatorType.isTerrainGenerator())
-                regenerateTerrain(island).join();
-            IridiumSkyblock.getInstance().getSchematicManager().pasteSchematic(island, schematicConfig).join();
+            ProgressActionBar progressActionBar = new ProgressActionBar(getTeamMembers(island));
+            try {
+                deleteIslandBlocks(island, progressActionBar.startStage(messages.clearingIslandProgress)).join();
+                if (IridiumSkyblock.getInstance().getConfiguration().generatorType.isTerrainGenerator())
+                    regenerateTerrain(island, progressActionBar.startStage(messages.regeneratingTerrainProgress)).join();
+                IridiumSkyblock.getInstance().getSchematicManager().pasteSchematic(island, schematicConfig, progressActionBar.startStage(messages.pastingSchematicProgress)).join();
+            } finally {
+                progressActionBar.stop();
+            }
             setIslandBiome(island, schematicConfig);
         });
+    }
+
+    private CompletableFuture<Void> teleportPlayersToSpawn(Island island) {
+        CompletableFuture<Void> completableFuture = new CompletableFuture<>();
+        Bukkit.getScheduler().runTask(IridiumSkyblock.getInstance(), () -> {
+            try {
+                Bukkit.getOnlinePlayers().stream()
+                        .filter(player -> island.isInIsland(player.getLocation()))
+                        .forEach(player -> player.teleport(PlayerUtils.getServerSpawn(player)));
+                completableFuture.complete(null);
+            } catch (Exception exception) {
+                completableFuture.completeExceptionally(exception);
+            }
+        });
+        return completableFuture;
     }
 
     private void setHome(Island island, Schematics.SchematicConfig schematicConfig) {
@@ -365,125 +392,44 @@ public class IslandManager extends TeamManager<Island, User> {
     }
 
     public CompletableFuture<Void> deleteIslandBlocks(Island island) {
+        return deleteIslandBlocks(island, new Progress());
+    }
+
+    private CompletableFuture<Void> deleteIslandBlocks(Island island, Progress progress) {
         return CompletableFuture.runAsync(() -> {
             List<CompletableFuture<Void>> completableFutures = Arrays.asList(
-                    deleteIslandBlocks(island, getWorld(World.Environment.NORMAL)),
-                    deleteIslandBlocks(island, getWorld(World.Environment.NETHER)),
-                    deleteIslandBlocks(island, getWorld(World.Environment.THE_END))
+                    deleteIslandBlocks(island, getWorld(World.Environment.NORMAL), progress),
+                    deleteIslandBlocks(island, getWorld(World.Environment.NETHER), progress),
+                    deleteIslandBlocks(island, getWorld(World.Environment.THE_END), progress)
             );
             completableFutures.forEach(CompletableFuture::join);
         });
     }
 
-    private CompletableFuture<Void> deleteIslandBlocks(Island island, World world) {
-        CompletableFuture<Void> completableFuture = new CompletableFuture<>();
-        if (world == null) {
-            completableFuture.complete(null);
-        } else {
-            Bukkit.getScheduler().runTask(IridiumSkyblock.getInstance(), () -> {
-                deleteStacks(island, world);
-                deleteIslandBlocks(island, world, world.getMaxHeight(), completableFuture, 0);
-            });
-        }
-        return completableFuture;
-    }
-
-    private void deleteStacks(Island island, World world) {
-        SupportManager<Island, User> supportManager = IridiumSkyblock.getInstance().getSupportManager();
-        if (supportManager.getStackerSupport().isEmpty() && supportManager.getSpawnerSupport().isEmpty()) return;
-
-        Location pos1 = island.getMaximumPosition1(world);
-        Location pos2 = island.getMaximumPosition2(world);
-
-        // Stacker plugins only know about stacks in loaded chunks
-        loadChunks(world, pos1, pos2);
-        supportManager.getStackerSupport().forEach(stackerSupport -> stackerSupport.deleteStackedBlocks(pos1, pos2));
-        supportManager.getSpawnerSupport().forEach(spawnerSupport -> spawnerSupport.deleteStackedSpawners(pos1, pos2));
-    }
-
-    private void loadChunks(World world, Location pos1, Location pos2) {
-        for (int x = pos1.getBlockX() >> 4; x <= pos2.getBlockX() >> 4; x++) {
-            for (int z = pos1.getBlockZ() >> 4; z <= pos2.getBlockZ() >> 4; z++) {
-                world.getChunkAt(x, z);
-            }
-        }
-    }
-
-    private void deleteIslandBlocks(Island island, World world, int y, CompletableFuture<Void> completableFuture, int delay) {
-        if (world == null) return;
-        Location pos1 = island.getMaximumPosition1(world);
-        Location pos2 = island.getMaximumPosition2(world);
-
-        for (int x = pos1.getBlockX(); x <= pos2.getBlockX(); x++) {
-            for (int z = pos1.getBlockZ(); z <= pos2.getBlockZ(); z++) {
-                Block block = world.getBlockAt(x, y, z);
-                if (block.getType() != Material.AIR) {
-                    if (block.getState() instanceof InventoryHolder) {
-                        ((InventoryHolder) block.getState()).getInventory().clear();
-                    }
-                    block.setType(Material.AIR, false);
-                }
-            }
-        }
-
-        if (y <= getMinHeight(world)) {
-            completableFuture.complete(null);
-        } else {
-            if (delay < 1) {
-                deleteIslandBlocks(island, world, y - 1, completableFuture, delay);
-            } else {
-                Bukkit.getScheduler().runTaskLater(IridiumSkyblock.getInstance(), () -> deleteIslandBlocks(island, world, y - 1, completableFuture, delay), delay);
-            }
-        }
+    private CompletableFuture<Void> deleteIslandBlocks(Island island, World world, Progress progress) {
+        if (world == null) return CompletableFuture.completedFuture(null);
+        return areaEditQueue.submit(island.getMaximumPosition1(world), island.getMaximumPosition2(world), new ColumnDeleter(world), progress.addPart());
     }
 
     public CompletableFuture<Void> regenerateTerrain(Island island) {
+        return regenerateTerrain(island, new Progress());
+    }
+
+    private CompletableFuture<Void> regenerateTerrain(Island island, Progress progress) {
         return CompletableFuture.runAsync(() -> {
             List<CompletableFuture<Void>> completableFutures = Arrays.asList(
-                    regenerateTerrain(island, getWorld(World.Environment.NORMAL)),
-                    regenerateTerrain(island, getWorld(World.Environment.NETHER)),
-                    regenerateTerrain(island, getWorld(World.Environment.THE_END))
+                    regenerateTerrain(island, getWorld(World.Environment.NORMAL), progress),
+                    regenerateTerrain(island, getWorld(World.Environment.NETHER), progress),
+                    regenerateTerrain(island, getWorld(World.Environment.THE_END), progress)
             );
             completableFutures.forEach(CompletableFuture::join);
         });
     }
 
-    private CompletableFuture<Void> regenerateTerrain(Island island, World world) {
-        CompletableFuture<Void> completableFuture = new CompletableFuture<>();
-        if (world == null) {
-            completableFuture.complete(null);
-        } else {
-            Bukkit.getScheduler().runTask(IridiumSkyblock.getInstance(), () -> regenerateTerrain(island, world, world.getMaxHeight(), completableFuture, 0));
-        }
-        return completableFuture;
-    }
-
-    public void regenerateTerrain(Island island, World world, int y, CompletableFuture<Void> completableFuture, int delay) {
-
-        if (world == null) return;
-
-        Location pos1 = island.getMaximumPosition1(world);
-        Location pos2 = island.getMaximumPosition2(world);
-
+    private CompletableFuture<Void> regenerateTerrain(Island island, World world, Progress progress) {
+        if (world == null) return CompletableFuture.completedFuture(null);
         World regenWorld = Bukkit.getWorld(getCacheWorldName(world));
-
-        for (int x = pos1.getBlockX(); x <= pos2.getBlockX(); x++) {
-            for (int z = pos1.getBlockZ(); z <= pos2.getBlockZ(); z++) {
-                Block blockA = regenWorld.getBlockAt(x, y, z);
-                Block blockB = world.getBlockAt(x, y, z);
-                blockB.setBlockData(blockA.getBlockData(), false);
-            }
-        }
-
-        if (y <= getMinHeight(world)) {
-            completableFuture.complete(null);
-        } else {
-            if (delay < 1) {
-                regenerateTerrain(island, world, y - 1, completableFuture, delay);
-            } else {
-                Bukkit.getScheduler().runTaskLater(IridiumSkyblock.getInstance(), () -> regenerateTerrain(island, world, y - 1, completableFuture, delay), delay);
-            }
-        }
+        return areaEditQueue.submit(island.getMaximumPosition1(world), island.getMaximumPosition2(world), new ColumnCopier(regenWorld, world), progress.addPart());
     }
 
     @Override

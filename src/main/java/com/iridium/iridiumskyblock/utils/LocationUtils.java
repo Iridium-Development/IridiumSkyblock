@@ -5,6 +5,7 @@ import com.cryptomorin.xseries.reflection.XReflection;
 import com.iridium.iridiumcore.multiversion.MultiVersion;
 import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.database.Island;
+import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -86,5 +87,10 @@ public class LocationUtils {
      */
     public static int getMinHeight(World world) {
         return XReflection.supports(1,17) ? world.getMinHeight() : 0; // World#getMinHeight() -> Available only in 1.17 Spigot and 1.16.5 PaperMC
+    }
+
+    public static int getHighestBlockY(World world, int x, int z) {
+        // The HeightMap API was added in 1.15
+        return XReflection.supports(1, 15) ? world.getHighestBlockYAt(x, z, HeightMap.WORLD_SURFACE) : world.getMaxHeight() - 1;
     }
 }

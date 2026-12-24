@@ -78,7 +78,10 @@ public class RegenCommand extends ConfirmableCommand<Island, User> {
                         .replace("%prefix%", IridiumSkyblock.getInstance().getConfiguration().prefix)
                 ));
             }
-        }));
+        })).exceptionally(throwable -> {
+            throwable.printStackTrace();
+            return null;
+        });
     }
 
     private double getBankBalance(Player player, String bankItem) {

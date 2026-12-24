@@ -75,8 +75,9 @@ public class FastAsyncWorldEdit implements SchematicPaster {
                             try {
                                 Operations.complete(operation);
                                 Operations.complete(editSession.commit());
-                            } catch (WorldEditException e) {
-                                e.printStackTrace();
+                            } catch (Throwable throwable) {
+                                completableFuture.completeExceptionally(throwable);
+                                return;
                             }
                             cachedClipboardFormat.putIfAbsent(file, format);
                             Bukkit.getScheduler().runTask(IridiumSkyblock.getInstance(), new Runnable() {
@@ -91,7 +92,7 @@ public class FastAsyncWorldEdit implements SchematicPaster {
                 t.start();
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            completableFuture.completeExceptionally(e);
         }
     }
 

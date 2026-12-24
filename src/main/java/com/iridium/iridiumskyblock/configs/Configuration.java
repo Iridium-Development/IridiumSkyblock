@@ -65,6 +65,7 @@ public class Configuration extends com.iridium.iridiumteams.configs.Configuratio
     public int endUnlockLevel = 20;
     public int pasterDelayInTick = 1;
     public int pasterLimitPerTick = 10;
+    public int islandBlocksMaxMillisPerTick = 15;
 
     public Item islandCrystal = new Item(XMaterial.NETHER_STAR, 1, "&9*** &9&lIsland Crystal &9***", Arrays.asList(
             "",

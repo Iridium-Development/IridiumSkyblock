@@ -5,6 +5,7 @@ import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.iridium.iridiumskyblock.configs.Schematics;
 import com.iridium.iridiumskyblock.database.Island;
 import com.iridium.iridiumskyblock.database.User;
+import com.iridium.iridiumskyblock.progress.Progress;
 import com.iridium.iridiumskyblock.schematics.FastAsyncWorldEdit;
 import com.iridium.iridiumskyblock.schematics.SchematicAsync;
 import com.iridium.iridiumskyblock.schematics.SchematicPaster;
@@ -20,6 +21,7 @@ import org.bukkit.entity.Player;
 import java.io.File;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.DoubleConsumer;
 
 public class SchematicManager {
 
@@ -82,22 +84,26 @@ public class SchematicManager {
     }
 
     public CompletableFuture<Void> pasteSchematic(Island island, Schematics.SchematicConfig schematic) {
+        return pasteSchematic(island, schematic, new Progress());
+    }
+
+    public CompletableFuture<Void> pasteSchematic(Island island, Schematics.SchematicConfig schematic, Progress progress) {
         List<CompletableFuture<Void>> completableFutures = new ArrayList<>();
 
         if (IridiumSkyblock.getInstance().getConfiguration().enabledWorlds.getOrDefault(World.Environment.NORMAL, true)) {
-            completableFutures.add(pasteSchematic(island, schematic.overworld, IridiumSkyblock.getInstance().getTeamManager().getWorld(World.Environment.NORMAL)));
+            completableFutures.add(pasteSchematic(island, schematic.overworld, IridiumSkyblock.getInstance().getTeamManager().getWorld(World.Environment.NORMAL), progress.addPart()));
         }
         if (IridiumSkyblock.getInstance().getConfiguration().enabledWorlds.getOrDefault(World.Environment.NETHER, true)) {
-            completableFutures.add(pasteSchematic(island, schematic.nether, IridiumSkyblock.getInstance().getTeamManager().getWorld(World.Environment.NETHER)));
+            completableFutures.add(pasteSchematic(island, schematic.nether, IridiumSkyblock.getInstance().getTeamManager().getWorld(World.Environment.NETHER), progress.addPart()));
         }
         if (IridiumSkyblock.getInstance().getConfiguration().enabledWorlds.getOrDefault(World.Environment.THE_END, true)) {
-            completableFutures.add(pasteSchematic(island, schematic.end, IridiumSkyblock.getInstance().getTeamManager().getWorld(World.Environment.THE_END)));
+            completableFutures.add(pasteSchematic(island, schematic.end, IridiumSkyblock.getInstance().getTeamManager().getWorld(World.Environment.THE_END), progress.addPart()));
         }
 
         return CompletableFuture.runAsync(() -> completableFutures.forEach(CompletableFuture::join));
     }
 
-    private CompletableFuture<Void> pasteSchematic(Island island, Schematics.SchematicWorld schematic, World world) {
+    private CompletableFuture<Void> pasteSchematic(Island island, Schematics.SchematicWorld schematic, World world, DoubleConsumer progress) {
         CompletableFuture<Void> completableFuture = new CompletableFuture<>();
         Location location = island.getCenter(world);
         location.add(0, schematic.islandHeight, 0);
@@ -107,16 +113,25 @@ public class SchematicManager {
             if (file == null) {
                 location.getBlock().setType(Material.BEDROCK);
                 IridiumSkyblock.getInstance().getLogger().warning("Could not find schematic " + schematic.schematicID);
+                completableFuture.complete(null);
             } else {
                 if (fawe) {
                     Bukkit.getScheduler().runTaskAsynchronously(IridiumSkyblock.getInstance(),
-                            () -> schematicPaster.paste(file, location, schematic.ignoreAirBlocks, completableFuture));
+                            () -> pasteOrFail(file, location, schematic, completableFuture, progress));
                 } else {
-                    schematicPaster.paste(file, location, schematic.ignoreAirBlocks, completableFuture);
+                    pasteOrFail(file, location, schematic, completableFuture, progress);
                 }
             }
         });
         return completableFuture;
+    }
+
+    private void pasteOrFail(File file, Location location, Schematics.SchematicWorld schematic, CompletableFuture<Void> completableFuture, DoubleConsumer progress) {
+        try {
+            schematicPaster.paste(file, location, schematic.ignoreAirBlocks, completableFuture, progress);
+        } catch (Throwable throwable) {
+            completableFuture.completeExceptionally(throwable);
+        }
     }
 
     public boolean buy(Player player, Schematics.SchematicConfig schematic) {
