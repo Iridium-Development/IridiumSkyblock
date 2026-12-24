@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.iridium"
-version = "4.1.10 Beta1"
+version = "4.1.10 Beta2"
 description = "Skyblock Redefined"
 
 repositories {
